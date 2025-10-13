@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    #content-container {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+
+  <!-- Load skybridge scripts directly (always available) -->
+  <script src="../skybridge/skybridge-api.js"></script>
+  <script src="../skybridge/skybridge-init.js"></script>
+</head>
+
+<body>
+  <div id="content-container"></div>
+  <script src="sandbox.js"></script>
+</body>
+
+</html>

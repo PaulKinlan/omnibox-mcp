@@ -3,7 +3,6 @@ import {
   initializeSession,
   setMCPRegistry,
 } from "./prompt-handler.js";
-import { executeCommand } from "./legacy-commands.js";
 import { MCPClientManager } from "./mcp-client.js";
 import { MCPRegistry } from "./mcp-registry.js";
 import {
@@ -13,7 +12,6 @@ import {
   generateServerId,
   isDuplicate,
 } from "./mcp-storage.js";
-import { createResourceTab, renderResource } from "./resource-renderer.js";
 import { PlaygroundManager } from "./playground-manager.js";
 
 // Global instances
@@ -79,7 +77,7 @@ async function connectToSavedServers() {
 /**
  * Handle MCP tool execution
  */
-async function handleToolExecution(parsed) {
+async function handleToolExecution(parsed, originalText = null) {
   try {
     // Find the tool in the registry
     const toolInfo = mcpRegistry.findTool(parsed.name, parsed.serverHint);
@@ -97,13 +95,59 @@ async function handleToolExecution(parsed) {
       parsed.params
     );
 
+    // Check if tool has an output template resource
+    const outputTemplate = toolInfo.tool._meta?.["openai/outputTemplate"];
+
+    let resultContent = result;
+    let mimeType = "application/json";
+    let toolInput = parsed.params;
+
+    if (outputTemplate) {
+      console.log(`Tool has output template: ${outputTemplate}`);
+
+      try {
+        // Fetch the output template resource
+        const templateResult = await mcpClientManager.readResource(
+          toolInfo.serverId,
+          outputTemplate
+        );
+
+        if (
+          templateResult &&
+          templateResult.contents &&
+          templateResult.contents.length > 0
+        ) {
+          const templateContent = templateResult.contents[0];
+
+          // Use the template as the content
+          resultContent = templateContent.text || templateContent.blob || "";
+          mimeType = templateContent.mimeType || "text/html+skybridge";
+
+          // Store the tool result data for the template to access via window.openai.toolOutput
+          toolInput = {
+            ...parsed.params,
+            _result: result,
+          };
+
+          console.log(`Loaded output template, MIME type: ${mimeType}`);
+        }
+      } catch (templateError) {
+        console.error("Failed to load output template:", templateError);
+        // Fall back to JSON display
+      }
+    }
+
     // Send result to playground
     await playgroundManager.addResult({
       type: "tool",
-      command: parsed.name,
-      mimeType: "application/json",
-      content: result,
+      command: originalText || parsed.name,
+      parsedCommand: parsed.name,
+      mimeType: mimeType,
+      content: resultContent,
       params: parsed.params,
+      toolInput: toolInput,
+      toolOutput: result,
+      toolResponseMetadata: result._meta || null,
     });
 
     console.log("Tool result:", result);
@@ -114,7 +158,8 @@ async function handleToolExecution(parsed) {
     // Send error to playground
     await playgroundManager.addResult({
       type: "tool",
-      command: parsed.name,
+      command: originalText || parsed.name,
+      parsedCommand: parsed.name,
       mimeType: "application/json",
       content: { error: error.message },
       params: parsed.params,
@@ -127,7 +172,7 @@ async function handleToolExecution(parsed) {
 /**
  * Handle MCP resource access
  */
-async function handleResourceAccess(parsed) {
+async function handleResourceAccess(parsed, originalText = null) {
   try {
     // Find the resource in the registry
     let resourceInfo = mcpRegistry.findResource(parsed.uri);
@@ -156,7 +201,8 @@ async function handleResourceAccess(parsed) {
     // Send result to playground
     await playgroundManager.addResult({
       type: "resource",
-      command: parsed.uri,
+      command: originalText || parsed.uri,
+      parsedCommand: parsed.uri,
       mimeType: content.mimeType || "text/plain",
       content: content.text || content.blob || "",
       uri: parsed.uri,
@@ -170,7 +216,8 @@ async function handleResourceAccess(parsed) {
     // Send error to playground
     await playgroundManager.addResult({
       type: "resource",
-      command: parsed.uri,
+      command: originalText || parsed.uri,
+      parsedCommand: parsed.uri,
       mimeType: "application/json",
       content: { error: error.message },
       uri: parsed.uri,
@@ -183,7 +230,7 @@ async function handleResourceAccess(parsed) {
 /**
  * Handle MCP prompt invocation
  */
-async function handlePromptInvocation(parsed) {
+async function handlePromptInvocation(parsed, originalText = null) {
   try {
     // Find the prompt in the registry
     const promptInfo = mcpRegistry.findPrompt(parsed.name, parsed.serverHint);
@@ -204,7 +251,8 @@ async function handlePromptInvocation(parsed) {
     // Send result to playground
     await playgroundManager.addResult({
       type: "prompt",
-      command: parsed.name,
+      command: originalText || parsed.name,
+      parsedCommand: parsed.name,
       mimeType: "application/json",
       content: result,
       params: parsed.params,
@@ -218,7 +266,8 @@ async function handlePromptInvocation(parsed) {
     // Send error to playground
     await playgroundManager.addResult({
       type: "prompt",
-      command: parsed.name,
+      command: originalText || parsed.name,
+      parsedCommand: parsed.name,
       mimeType: "application/json",
       content: { error: error.message },
       params: parsed.params,
@@ -353,11 +402,11 @@ chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
     try {
       // Route based on command type
       if (parsedCommand.type === "tool") {
-        await handleToolExecution(parsedCommand);
+        await handleToolExecution(parsedCommand, text);
       } else if (parsedCommand.type === "resource") {
-        await handleResourceAccess(parsedCommand);
+        await handleResourceAccess(parsedCommand, text);
       } else if (parsedCommand.type === "prompt") {
-        await handlePromptInvocation(parsedCommand);
+        await handlePromptInvocation(parsedCommand, text);
       } else if (parsedCommand.type === "manage") {
         await handleServerManagement(parsedCommand);
       } else {

@@ -81,6 +81,48 @@ function dispatchGlobalsChange(changedGlobals) {
   window.dispatchEvent(event);
 }
 
+// Check if we're in an iframe
+const isInIframe = window.self !== window.top;
+
+/**
+ * Helper to send message (handles iframe vs top-level context)
+ */
+async function sendMessageToBackground(message) {
+  if (isInIframe) {
+    // In iframe - post message to parent, which will relay to background
+    return new Promise((resolve, reject) => {
+      const messageId = Date.now() + Math.random();
+      const handler = (event) => {
+        if (
+          event.data.type === "skybridge_response" &&
+          event.data.messageId === messageId
+        ) {
+          window.removeEventListener("message", handler);
+          if (event.data.success) {
+            resolve(event.data);
+          } else {
+            reject(new Error(event.data.error || "Operation failed"));
+          }
+        }
+      };
+      window.addEventListener("message", handler);
+      window.parent.postMessage(
+        { ...message, messageId, source: "skybridge" },
+        "*"
+      );
+
+      // Timeout after 10 seconds
+      setTimeout(() => {
+        window.removeEventListener("message", handler);
+        reject(new Error("Message timeout"));
+      }, 10000);
+    });
+  } else {
+    // Top-level context - use chrome.runtime directly
+    return await chrome.runtime.sendMessage(message);
+  }
+}
+
 /**
  * OpenAI API implementation
  */
@@ -90,8 +132,7 @@ const openaiAPI = {
    */
   callTool: async (name, args) => {
     try {
-      // Send message to background script to execute tool
-      const response = await chrome.runtime.sendMessage({
+      const response = await sendMessageToBackground({
         type: "skybridge_call_tool",
         name: name,
         args: args,
@@ -113,7 +154,7 @@ const openaiAPI = {
    */
   sendFollowUpMessage: async ({ prompt }) => {
     try {
-      await chrome.runtime.sendMessage({
+      await sendMessageToBackground({
         type: "skybridge_follow_up",
         prompt: prompt,
       });
@@ -128,7 +169,7 @@ const openaiAPI = {
    */
   openExternal: ({ href }) => {
     try {
-      chrome.runtime.sendMessage({
+      sendMessageToBackground({
         type: "skybridge_open_external",
         href: href,
       });
@@ -142,7 +183,7 @@ const openaiAPI = {
    */
   requestDisplayMode: async ({ mode }) => {
     try {
-      const response = await chrome.runtime.sendMessage({
+      const response = await sendMessageToBackground({
         type: "skybridge_request_display_mode",
         mode: mode,
       });
@@ -166,7 +207,7 @@ const openaiAPI = {
       openaiGlobals.widgetState = state;
 
       // Persist to storage
-      await chrome.runtime.sendMessage({
+      await sendMessageToBackground({
         type: "skybridge_set_widget_state",
         state: state,
       });

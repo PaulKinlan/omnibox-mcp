@@ -67,13 +67,59 @@ function setupEventListeners() {
     renderResults();
   });
 
-  // Listen for new results from background script
+  // Listen for messages from background script
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type === "addResult") {
+    if (message.type === "ping") {
+      // Respond to ping to indicate tab is ready
+      sendResponse({ success: true });
+    } else if (message.type === "addResult") {
       handleNewResult(message.result);
       sendResponse({ success: true });
     }
     return true;
+  });
+
+  // Relay messages from Skybridge iframes to background script
+  window.addEventListener("message", async (event) => {
+    // Only handle messages from our iframes with skybridge source
+    if (event.data.source === "skybridge" && event.data.messageId) {
+      try {
+        // Forward to background script
+        const response = await chrome.runtime.sendMessage({
+          type: event.data.type,
+          name: event.data.name,
+          args: event.data.args,
+          prompt: event.data.prompt,
+          href: event.data.href,
+          mode: event.data.mode,
+          state: event.data.state,
+        });
+
+        // Send response back to iframe
+        event.source.postMessage(
+          {
+            type: "skybridge_response",
+            messageId: event.data.messageId,
+            success: response.success !== false,
+            result: response.result,
+            grantedMode: response.grantedMode,
+            error: response.error,
+          },
+          "*"
+        );
+      } catch (error) {
+        // Send error response back to iframe
+        event.source.postMessage(
+          {
+            type: "skybridge_response",
+            messageId: event.data.messageId,
+            success: false,
+            error: error.message,
+          },
+          "*"
+        );
+      }
+    }
   });
 }
 
@@ -86,8 +132,8 @@ async function handleNewResult(result) {
   // Add to results array (prepend to show newest first)
   allResults.unshift(result);
 
-  // Save to storage
-  await saveResults(allResults);
+  // Note: No need to save to storage here - the result is already saved
+  // by PlaygroundManager before sending this message. We just update the UI.
 
   // Apply filters and render
   applyFilters();
@@ -186,7 +232,28 @@ function createResultCard(result) {
 
   const commandDiv = document.createElement("div");
   commandDiv.className = "result-command";
-  commandDiv.textContent = result.command || "Unknown Command";
+
+  // Handle both string and object command formats (for backward compatibility)
+  let commandText;
+  if (typeof result.command === "string") {
+    commandText = result.command;
+  } else if (result.command && typeof result.command === "object") {
+    // Old format where command was an object
+    commandText =
+      result.command.name || result.parsedCommand || "Unknown Command";
+  } else {
+    commandText = result.parsedCommand || "Unknown Command";
+  }
+
+  commandDiv.textContent = commandText;
+
+  // If there's a parsed command that differs from the displayed command, show it as subtitle
+  if (result.parsedCommand && result.parsedCommand !== commandText) {
+    const parsedDiv = document.createElement("div");
+    parsedDiv.className = "result-parsed-command";
+    parsedDiv.textContent = `→ ${result.parsedCommand}`;
+    commandDiv.appendChild(parsedDiv);
+  }
 
   const metaDiv = document.createElement("div");
   metaDiv.className = "result-meta";
@@ -259,10 +326,9 @@ function renderResultContent(result) {
     // JSON content - show toggle between raw and UI
     container.appendChild(createJSONViewer(result.content));
   } else if (mimeType === "text/html+skybridge") {
-    // Skybridge content
-    container.appendChild(
-      createSkybridgeViewer(result.content, result.toolInput)
-    );
+    // Skybridge content - pass full result for data extraction
+    const skybridgeElement = createSkybridgeViewer(result.content, result);
+    container.appendChild(skybridgeElement);
   } else if (mimeType.includes("html")) {
     // Regular HTML content
     container.appendChild(createHTMLViewer(result.content));
@@ -354,78 +420,91 @@ function createJSONViewer(content) {
 }
 
 /**
- * Create Skybridge viewer
+ * Create Skybridge viewer using sandbox
  */
-function createSkybridgeViewer(content, toolInput = {}) {
+function createSkybridgeViewer(content, result) {
   const iframe = document.createElement("iframe");
   iframe.className = "content-iframe";
   iframe.sandbox = "allow-same-origin allow-scripts allow-forms";
 
-  // Build HTML with skybridge API
-  const html = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <script src="${chrome.runtime.getURL(
-        "skybridge/skybridge-api.js"
-      )}"></script>
-      <style>
-        body {
-          margin: 0;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        }
-      </style>
-    </head>
-    <body>
-      ${content}
-      
-      <script>
-        // Inject toolInput if available
-        if (window.openai && ${JSON.stringify(toolInput)}) {
-          window.openai.toolInput = ${JSON.stringify(toolInput)};
-        }
-        
-        // Listen for globals changes
-        window.addEventListener('openai:set_globals', (event) => {
-          console.log('Globals changed:', event.detail.globals);
-        });
-      </script>
-    </body>
-    </html>
-  `;
+  // Extract data for Skybridge
+  const toolInput = result.toolInput || result.params || {};
+  const toolOutput =
+    result.toolOutput?.structuredContent || result.content || null;
+  const toolResponseMetadata = result.toolResponseMetadata || null;
 
-  iframe.srcdoc = html;
+  // Ensure content is a string
+  const htmlContent = typeof content === "string" ? content : String(content);
+
+  // Load sandbox page
+  const sandboxUrl = chrome.runtime.getURL("sandbox/sandbox.html");
+  iframe.src = sandboxUrl;
+
+  // Wait for sandbox to initialize, then send content
+  const initHandler = (event) => {
+    if (
+      event.data.type === "sandbox_initialized" &&
+      event.source === iframe.contentWindow
+    ) {
+      window.removeEventListener("message", initHandler);
+
+      // Send content and data to sandbox
+      iframe.contentWindow.postMessage(
+        {
+          type: "render",
+          content: htmlContent,
+          contentType: "skybridge",
+          skybridgeData: {
+            toolInput,
+            toolOutput,
+            toolResponseMetadata,
+          },
+        },
+        "*"
+      );
+    }
+  };
+  window.addEventListener("message", initHandler);
+
   return iframe;
 }
 
 /**
- * Create HTML viewer
+ * Create HTML viewer using sandbox
  */
 function createHTMLViewer(content) {
   const iframe = document.createElement("iframe");
   iframe.className = "content-iframe";
   iframe.sandbox = "allow-same-origin allow-scripts";
 
-  const html = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="UTF-8">
-      <style>
-        body {
-          margin: 0;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        }
-      </style>
-    </head>
-    <body>
-      ${content}
-    </body>
-    </html>
-  `;
+  // Ensure content is a string
+  const htmlContent = typeof content === "string" ? content : String(content);
 
-  iframe.srcdoc = html;
+  // Load sandbox page
+  const sandboxUrl = chrome.runtime.getURL("sandbox/sandbox.html");
+  iframe.src = sandboxUrl;
+
+  // Wait for sandbox to initialize, then send content
+  const initHandler = (event) => {
+    if (
+      event.data.type === "sandbox_initialized" &&
+      event.source === iframe.contentWindow
+    ) {
+      window.removeEventListener("message", initHandler);
+
+      // Send content to sandbox
+      iframe.contentWindow.postMessage(
+        {
+          type: "render",
+          content: htmlContent,
+          contentType: "html",
+        },
+        "*"
+      );
+    }
+  };
+  window.addEventListener("message", initHandler);
+
   return iframe;
 }
 

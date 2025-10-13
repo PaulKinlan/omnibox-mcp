@@ -17,11 +17,17 @@
         "playground/playground.html",
         "playground/playground.css",
         "playground/playground.js",
-        "skybridge/skybridge-api.js"
+        "skybridge/skybridge-api.js",
+        "skybridge/skybridge-init.js",
+        "sandbox/sandbox.html",
+        "sandbox/sandbox.js"
       ],
       "matches": ["<all_urls>"]
     }
   ],
+  "sandbox": {
+    "pages": ["sandbox/sandbox.html"]
+  },
   "action": {
     "default_icon": {
       "16": "icons/icon-16.png",

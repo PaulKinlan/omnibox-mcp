@@ -242,6 +242,14 @@ body {
   margin-bottom: 4px;
 }
 
+.result-parsed-command {
+  font-size: 13px;
+  font-weight: 400;
+  color: #666;
+  margin-top: 2px;
+  font-style: italic;
+}
+
 .result-meta {
   display: flex;
   gap: 12px;
@@ -541,6 +549,10 @@ body {
 
   .result-command {
     color: #f5f5f7;
+  }
+
+  .result-parsed-command {
+    color: #999;
   }
 
   .result-content {

@@ -17,6 +17,8 @@ const buildOptions = {
     "src/renderer/resource-viewer.js",
     "src/playground/playground.js",
     "src/skybridge/skybridge-api.js",
+    "src/skybridge/skybridge-init.js",
+    "src/sandbox/sandbox.js",
   ],
   bundle: true,
   outdir: "dist",
@@ -66,7 +68,7 @@ function copyStaticFiles() {
   }
 
   // Ensure subdirectories exist in dist
-  const subdirs = ["options", "renderer", "playground", "skybridge"];
+  const subdirs = ["options", "renderer", "playground", "skybridge", "sandbox"];
   subdirs.forEach((dir) => {
     const distDir = join("dist", dir);
     if (!existsSync(distDir)) {
@@ -89,6 +91,10 @@ function copyStaticFiles() {
     {
       src: "src/playground/playground.css",
       dest: "dist/playground/playground.css",
+    },
+    {
+      src: "src/sandbox/sandbox.html",
+      dest: "dist/sandbox/sandbox.html",
     },
   ];
 
