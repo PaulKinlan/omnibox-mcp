@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MCP Server Management</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+
+<body>
+  <div class="container">
+    <h1>MCP Server Management</h1>
+
+    <section class="add-server">
+      <h2>Add New Server</h2>
+      <form id="add-server-form">
+        <div class="form-group">
+          <label for="server-name">Server Name:</label>
+          <input type="text" id="server-name" name="name" required placeholder="e.g., my-server">
+        </div>
+        <div class="form-group">
+          <label for="server-url">Server URL:</label>
+          <input type="url" id="server-url" name="url" required placeholder="https://example.com/mcp">
+        </div>
+        <div class="form-group">
+          <label for="server-description">Description (optional):</label>
+          <input type="text" id="server-description" name="description" placeholder="What does this server do?">
+        </div>
+        <button type="submit" class="btn btn-primary">Add Server</button>
+      </form>
+    </section>
+
+    <section class="server-list">
+      <h2>Connected Servers</h2>
+      <div id="servers-container">
+        <p class="empty-state">No servers configured yet. Add one above to get started.</p>
+      </div>
+    </section>
+  </div>
+
+  <script src="options.js" type="module"></script>
+</body>
+
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MCP Command Playground</title>
+  <link rel="stylesheet" href="playground.css">
+</head>
+
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-content">
+        <h1>🎮 MCP Command Playground</h1>
+        <div class="header-actions">
+          <button id="clear-all-btn" class="btn btn-secondary" title="Clear all results">
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      <!-- Filters and Search -->
+      <div class="toolbar">
+        <div class="filter-group">
+          <label for="filter-type">Filter:</label>
+          <select id="filter-type" class="filter-select">
+            <option value="all">All</option>
+            <option value="tool">Tools</option>
+            <option value="resource">Resources</option>
+            <option value="prompt">Prompts</option>
+          </select>
+        </div>
+
+        <div class="search-group">
+          <input type="text" id="search-input" class="search-input" placeholder="Search commands...">
+        </div>
+
+        <div class="stats" id="stats">
+          <span class="stat-badge">0 results</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Results Container -->
+    <main class="results-container" id="results-container">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">📋</div>
+        <h2>No Results Yet</h2>
+        <p>Run commands using the omnibox (type "mcp" in the address bar) to see results here.</p>
+      </div>
+    </main>
+  </div>
+
+  <script src="playground.js" type="module"></script>
+</body>
+
+</html>

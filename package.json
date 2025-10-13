@@ -1,0 +1,27 @@
+{
+  "name": "omnibox-command-extension",
+  "version": "1.0.0",
+  "description": "Chrome extension using omnibox and Prompt API for AI-powered command execution",
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "watch": "node build.js --watch",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.19.11",
+    "sharp": "^0.34.4"
+  },
+  "keywords": [
+    "chrome-extension",
+    "omnibox",
+    "ai",
+    "prompt-api"
+  ],
+  "author": "",
+  "license": "MIT"
+}
