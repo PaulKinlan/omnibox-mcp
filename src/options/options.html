@@ -27,6 +27,14 @@
           <label for="server-description">Description (optional):</label>
           <input type="text" id="server-description" name="description" placeholder="What does this server do?">
         </div>
+        <div class="form-group">
+          <label>HTTP Headers (optional):</label>
+          <div id="headers-container" class="headers-container">
+            <!-- Header rows will be added dynamically -->
+          </div>
+          <button type="button" class="btn btn-secondary btn-add-header">Add Header</button>
+          <p class="help-text">Tip: You can paste header key-value pairs like "Authorization": "Bearer token"</p>
+        </div>
         <button type="submit" class="btn btn-primary">Add Server</button>
       </form>
     </section>

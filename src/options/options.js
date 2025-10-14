@@ -10,6 +10,9 @@ import {
   isDuplicate,
 } from "../mcp-storage.js";
 
+// Track current editing state
+let currentEditingServerId = null;
+
 // Initialize page
 document.addEventListener("DOMContentLoaded", async () => {
   console.log("Options page loaded");
@@ -20,6 +23,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Setup form submission
   const form = document.getElementById("add-server-form");
   form.addEventListener("submit", handleServerFormSubmit);
+
+  // Setup header management
+  const addHeaderBtn = document.querySelector(".btn-add-header");
+  addHeaderBtn.addEventListener("click", () => addHeaderRow());
 
   // Listen for storage changes (from other tabs/background)
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -81,12 +88,20 @@ function createServerCard(server) {
     lastConnectedText = `Last connected: ${date.toLocaleString()}`;
   }
 
+  // Get header count text
+  const headerCountText = getHeaderCountText(server.headers);
+
   card.innerHTML = `
     <div class="server-header">
       <div class="server-info">
         <h3>${escapeHtml(server.name)}</h3>
         <p class="server-url">${escapeHtml(server.url)}</p>
         ${server.description ? `<p>${escapeHtml(server.description)}</p>` : ""}
+        ${
+          headerCountText
+            ? `<p style="font-size: 12px; color: #666;">${headerCountText}</p>`
+            : ""
+        }
         ${
           lastConnectedText
             ? `<p style="font-size: 12px; color: #999;">${lastConnectedText}</p>`
@@ -98,6 +113,9 @@ function createServerCard(server) {
       </div>
     </div>
     <div class="server-actions">
+      <button class="btn btn-secondary btn-edit" data-server-id="${server.id}">
+        Edit
+      </button>
       <button class="btn btn-secondary btn-test" data-server-id="${server.id}">
         Test Connection
       </button>
@@ -108,6 +126,9 @@ function createServerCard(server) {
   `;
 
   // Add event listeners
+  const editBtn = card.querySelector(".btn-edit");
+  editBtn.addEventListener("click", () => editServer(server.id));
+
   const testBtn = card.querySelector(".btn-test");
   testBtn.addEventListener("click", () => testConnection(server.id));
 
@@ -120,7 +141,86 @@ function createServerCard(server) {
 }
 
 /**
- * Handle form submission to add a new server
+ * Edit an existing server
+ */
+async function editServer(serverId) {
+  try {
+    const servers = await loadServers();
+    const server = servers[serverId];
+
+    if (!server) {
+      showError("Server not found");
+      return;
+    }
+
+    // Store the editing server ID
+    currentEditingServerId = serverId;
+
+    // Populate form fields
+    const form = document.getElementById("add-server-form");
+    form.elements["name"].value = server.name;
+    form.elements["url"].value = server.url;
+    form.elements["description"].value = server.description || "";
+
+    // Populate headers
+    populateHeaders(server.headers || {});
+
+    // Update form UI for editing mode
+    const formTitle = document.querySelector(".add-server h2");
+    formTitle.textContent = `Edit Server: ${server.name}`;
+
+    const submitBtn = form.querySelector(".btn-primary");
+    submitBtn.textContent = "Update Server";
+
+    // Add cancel button if not already present
+    let cancelBtn = form.querySelector(".btn-cancel");
+    if (!cancelBtn) {
+      cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-secondary btn-cancel";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", cancelEdit);
+      submitBtn.parentNode.insertBefore(cancelBtn, submitBtn.nextSibling);
+    }
+
+    // Scroll to form
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    console.error("Error loading server for edit:", error);
+    showError(`Failed to load server: ${error.message}`);
+  }
+}
+
+/**
+ * Cancel editing mode
+ */
+function cancelEdit() {
+  currentEditingServerId = null;
+
+  // Reset form
+  const form = document.getElementById("add-server-form");
+  form.reset();
+
+  // Clear headers
+  const headerContainer = document.getElementById("headers-container");
+  headerContainer.innerHTML = "";
+
+  // Reset form UI
+  const formTitle = document.querySelector(".add-server h2");
+  formTitle.textContent = "Add New Server";
+
+  const submitBtn = form.querySelector(".btn-primary");
+  submitBtn.textContent = "Add Server";
+
+  // Remove cancel button
+  const cancelBtn = form.querySelector(".btn-cancel");
+  if (cancelBtn) {
+    cancelBtn.remove();
+  }
+}
+
+/**
+ * Handle form submission to add or update a server
  */
 async function handleServerFormSubmit(event) {
   event.preventDefault();
@@ -145,14 +245,37 @@ async function handleServerFormSubmit(event) {
   }
 
   try {
-    // Check for duplicates
-    if (await isDuplicate(name, url)) {
-      showError(`Server with name "${name}" or URL "${url}" already exists`);
-      return;
+    const isEditing = currentEditingServerId !== null;
+    let serverId;
+    let wasConnected = false;
+
+    if (isEditing) {
+      // Update existing server
+      serverId = currentEditingServerId;
+
+      // Get existing server to preserve connection state
+      const servers = await loadServers();
+      const existingServer = servers[serverId];
+      wasConnected = existingServer?.connected || false;
+
+      // Check for duplicates (excluding current server)
+      if (await isDuplicate(name, url, serverId)) {
+        showError(`Server with name "${name}" or URL "${url}" already exists`);
+        return;
+      }
+    } else {
+      // Check for duplicates
+      if (await isDuplicate(name, url)) {
+        showError(`Server with name "${name}" or URL "${url}" already exists`);
+        return;
+      }
+
+      // Generate new server ID
+      serverId = generateServerId();
     }
 
-    // Generate server ID
-    const serverId = generateServerId();
+    // Collect headers from the form
+    const headers = collectHeaders();
 
     // Create server config
     const config = {
@@ -160,6 +283,7 @@ async function handleServerFormSubmit(event) {
       name,
       url,
       description,
+      headers,
       connected: false,
       lastConnected: null,
       autoReconnect: true,
@@ -171,22 +295,47 @@ async function handleServerFormSubmit(event) {
     await saveServer(config);
 
     // Show success message
-    showSuccess(`Server "${name}" added successfully!`);
+    if (isEditing) {
+      showSuccess(`Server "${name}" updated successfully!`);
+
+      // If server was connected, reconnect with new settings
+      if (wasConnected) {
+        chrome.runtime.sendMessage({
+          type: "disconnectServer",
+          serverId,
+        });
+        setTimeout(() => {
+          chrome.runtime.sendMessage({
+            type: "connectServer",
+            serverId,
+          });
+        }, 500);
+      }
+
+      // Exit edit mode
+      cancelEdit();
+    } else {
+      showSuccess(`Server "${name}" added successfully!`);
+
+      // Notify background script to connect
+      chrome.runtime.sendMessage({
+        type: "connectServer",
+        serverId,
+      });
+    }
 
     // Reset form
     form.reset();
 
+    // Clear header rows
+    const headerContainer = document.getElementById("headers-container");
+    headerContainer.innerHTML = "";
+
     // Reload server list
     await loadServerList();
-
-    // Notify background script to connect
-    chrome.runtime.sendMessage({
-      type: "connectServer",
-      serverId,
-    });
   } catch (error) {
-    console.error("Error adding server:", error);
-    showError(`Failed to add server: ${error.message}`);
+    console.error("Error saving server:", error);
+    showError(`Failed to save server: ${error.message}`);
   }
 }
 
@@ -319,4 +468,124 @@ function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
   return div.innerHTML;
+}
+
+/**
+ * Add a new header input row
+ */
+function addHeaderRow(key = "", value = "") {
+  const container = document.getElementById("headers-container");
+  const row = document.createElement("div");
+  row.className = "header-row";
+
+  const keyInput = document.createElement("input");
+  keyInput.type = "text";
+  keyInput.className = "header-key";
+  keyInput.placeholder = "Header name (e.g., Authorization)";
+  keyInput.value = key;
+
+  const valueInput = document.createElement("input");
+  valueInput.type = "text";
+  valueInput.className = "header-value";
+  valueInput.placeholder = "Header value (e.g., Bearer token123)";
+  valueInput.value = value;
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "btn btn-danger btn-small";
+  deleteBtn.textContent = "×";
+  deleteBtn.addEventListener("click", () => row.remove());
+
+  // Add smart paste detection to both inputs
+  keyInput.addEventListener("paste", (e) =>
+    handleHeaderPaste(e, keyInput, valueInput)
+  );
+  valueInput.addEventListener("paste", (e) =>
+    handleHeaderPaste(e, keyInput, valueInput)
+  );
+
+  row.appendChild(keyInput);
+  row.appendChild(valueInput);
+  row.appendChild(deleteBtn);
+  container.appendChild(row);
+}
+
+/**
+ * Handle paste events for smart header detection
+ */
+function handleHeaderPaste(event, keyInput, valueInput) {
+  const pastedText = event.clipboardData.getData("text");
+
+  // Try to match various header formats:
+  // "Authorization": "Bearer token"
+  // 'Authorization': 'Bearer token'
+  // Authorization: Bearer token
+  const patterns = [
+    /"([^"]+)"\s*:\s*"([^"]*)"/, // "key": "value"
+    /'([^']+)'\s*:\s*'([^']*)'/, // 'key': 'value'
+    /([^:]+):\s*(.+)/, // key: value
+  ];
+
+  for (const pattern of patterns) {
+    const match = pastedText.match(pattern);
+    if (match) {
+      event.preventDefault();
+      keyInput.value = match[1].trim();
+      valueInput.value = match[2].trim();
+      return;
+    }
+  }
+}
+
+/**
+ * Collect all headers from the form
+ */
+function collectHeaders() {
+  const headers = {};
+  const headerRows = document.querySelectorAll(".header-row");
+
+  headerRows.forEach((row) => {
+    const keyInput = row.querySelector(".header-key");
+    const valueInput = row.querySelector(".header-value");
+    const key = keyInput.value.trim();
+    const value = valueInput.value.trim();
+
+    if (key && value) {
+      headers[key] = value;
+    }
+  });
+
+  return headers;
+}
+
+/**
+ * Populate header rows from a headers object
+ */
+function populateHeaders(headers) {
+  // Clear existing headers
+  const container = document.getElementById("headers-container");
+  container.innerHTML = "";
+
+  // Add rows for each header
+  if (headers && typeof headers === "object") {
+    Object.entries(headers).forEach(([key, value]) => {
+      addHeaderRow(key, value);
+    });
+  }
+}
+
+/**
+ * Get header count display text
+ */
+function getHeaderCountText(headers) {
+  if (!headers || typeof headers !== "object") {
+    return "";
+  }
+
+  const count = Object.keys(headers).length;
+  if (count === 0) {
+    return "";
+  }
+
+  return `${count} custom header${count === 1 ? "" : "s"} configured`;
 }

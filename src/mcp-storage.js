@@ -43,6 +43,7 @@ export async function loadServers() {
  * @param {string} config.name - Display name
  * @param {string} config.url - HTTP endpoint URL
  * @param {string} [config.description] - Optional description
+ * @param {Object} [config.headers] - Optional HTTP headers as key-value pairs
  * @param {boolean} [config.connected] - Connection status
  * @param {number} [config.lastConnected] - Last connection timestamp
  * @param {boolean} [config.autoReconnect] - Auto-reconnect flag
@@ -57,12 +58,33 @@ export async function saveServer(config) {
       throw new Error("Server config missing required fields: id, name, url");
     }
 
+    // Validate headers if provided
+    if (config.headers) {
+      if (typeof config.headers !== "object" || Array.isArray(config.headers)) {
+        throw new Error("Headers must be a plain object with key-value pairs");
+      }
+      // Basic validation: ensure all keys and values are strings
+      for (const [key, value] of Object.entries(config.headers)) {
+        if (!key || typeof key !== "string") {
+          throw new Error("Header keys must be non-empty strings");
+        }
+        if (
+          value !== null &&
+          value !== undefined &&
+          typeof value !== "string"
+        ) {
+          throw new Error("Header values must be strings");
+        }
+      }
+    }
+
     // Set defaults
     const serverConfig = {
       id: config.id,
       name: config.name,
       url: config.url,
       description: config.description || "",
+      headers: config.headers || {},
       connected: config.connected ?? false,
       lastConnected: config.lastConnected || null,
       autoReconnect: config.autoReconnect ?? true,

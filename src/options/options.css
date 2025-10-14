@@ -212,6 +212,61 @@ input[type="url"]:focus {
   font-style: italic;
 }
 
+/* Header Management Styles */
+.headers-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 15px;
+  min-height: 40px;
+}
+
+.header-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.header-key,
+.header-value {
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 14px;
+  transition: border-color 0.3s;
+}
+
+.header-key:focus,
+.header-value:focus {
+  outline: none;
+  border-color: #4285f4;
+}
+
+.btn-small {
+  padding: 6px 10px;
+  font-size: 18px;
+  line-height: 1;
+  min-width: 32px;
+  height: 32px;
+}
+
+.btn-add-header {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+
+.btn-cancel {
+  margin-left: 8px;
+}
+
+.help-text {
+  color: #666;
+  font-size: 12px;
+  margin: 8px 0 0 0;
+  font-style: italic;
+}
+
 /* Responsive */
 @media (max-width: 600px) {
   .container {
@@ -225,5 +280,14 @@ input[type="url"]:focus {
 
   .server-actions {
     align-self: flex-start;
+  }
+
+  .header-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .header-row .btn-small {
+    justify-self: end;
   }
 }

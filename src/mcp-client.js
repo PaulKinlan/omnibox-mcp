@@ -31,8 +31,23 @@ export class MCPClientManager {
     try {
       console.log(`Connecting to MCP server: ${config.name} (${config.url})`);
 
+      // Prepare transport options with headers if provided
+      const transportOptions = {};
+      if (config.headers && Object.keys(config.headers).length > 0) {
+        transportOptions.requestInit = {
+          headers: config.headers,
+        };
+        console.log(
+          `Using custom headers for ${config.name}:`,
+          Object.keys(config.headers)
+        );
+      }
+
       // Create SSE transport for HTTP connection
-      const transport = new StreamableHTTPClientTransport(new URL(config.url));
+      const transport = new StreamableHTTPClientTransport(
+        new URL(config.url),
+        transportOptions
+      );
 
       // Create MCP client
       const client = new Client(
