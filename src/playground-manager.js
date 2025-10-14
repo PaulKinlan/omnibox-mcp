@@ -65,6 +65,90 @@ export class PlaygroundManager {
   }
 
   /**
+   * Add a pending result to the playground (for immediate feedback)
+   * @param {Object} pendingResult - Pending result object with command info
+   * @returns {Promise<string>} Result ID
+   */
+  async addPendingResult(pendingResult) {
+    try {
+      // Ensure result has required fields
+      if (!pendingResult.id) {
+        pendingResult.id = generateResultId();
+      }
+      if (!pendingResult.timestamp) {
+        pendingResult.timestamp = Date.now();
+      }
+
+      // Mark as pending
+      pendingResult.status = "pending";
+
+      // Save to storage first (so it's available when tab loads)
+      const { addResult: saveResult } = await import("./playground-storage.js");
+      await saveResult(pendingResult);
+
+      // Open or focus playground
+      const tabId = await this.openOrFocusPlayground();
+
+      // Wait for tab to be ready
+      await this.waitForTabReady(tabId);
+
+      // Send result to playground to update live UI
+      // If this fails, it's fine - the tab will load results from storage
+      try {
+        await chrome.tabs.sendMessage(tabId, {
+          type: "addResult",
+          result: pendingResult,
+        });
+        console.log(
+          "Pending result sent to playground:",
+          pendingResult.command
+        );
+      } catch (messageError) {
+        // Silent - this is expected if tab isn't ready yet
+        // Results are already saved to storage and will load when tab is ready
+      }
+
+      return pendingResult.id;
+    } catch (error) {
+      console.error("Error adding pending result to playground:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Update an existing result in the playground
+   * @param {string} resultId - ID of result to update
+   * @param {Object} updates - Properties to update
+   * @returns {Promise<void>}
+   */
+  async updateResult(resultId, updates) {
+    try {
+      // Update in storage
+      const { updateResult: updateStoredResult } = await import(
+        "./playground-storage.js"
+      );
+      await updateStoredResult(resultId, updates);
+
+      // Send update to playground if it's open
+      if (this.playgroundTabId) {
+        try {
+          await chrome.tabs.sendMessage(this.playgroundTabId, {
+            type: "updateResult",
+            resultId: resultId,
+            updates: updates,
+          });
+          console.log("Result update sent to playground:", resultId);
+        } catch (messageError) {
+          // Silent - tab might not be ready or might have been closed
+        }
+      }
+    } catch (error) {
+      console.error("Error updating result in playground:", error);
+      throw error;
+    }
+  }
+
+  /**
    * Add a result to the playground
    * @param {Object} result - Result object
    * @returns {Promise<void>}

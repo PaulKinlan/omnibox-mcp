@@ -18,10 +18,18 @@ import { PlaygroundManager } from "./playground-manager.js";
 let mcpRegistry = null;
 let mcpClientManager = null;
 let playgroundManager = null;
+let isInitialized = false;
 
-// Initialize the MCP system and extension
-chrome.runtime.onInstalled.addListener(async () => {
-  console.log("Omnibox MCP Extension installed");
+/**
+ * Initialize the MCP system (called on install and startup)
+ */
+async function initializeMCPSystem() {
+  if (isInitialized) {
+    console.log("MCP system already initialized");
+    return;
+  }
+
+  console.log("Initializing MCP system...");
   try {
     // Initialize MCP Registry
     mcpRegistry = new MCPRegistry();
@@ -41,10 +49,24 @@ chrome.runtime.onInstalled.addListener(async () => {
     // Initialize Prompt API session after we have the details from the servers
     await initializeSession();
 
+    isInitialized = true;
     console.log("MCP system initialized successfully");
   } catch (error) {
     console.error("Failed to initialize:", error);
+    throw error;
   }
+}
+
+// Initialize on extension install/update
+chrome.runtime.onInstalled.addListener(async () => {
+  console.log("Omnibox MCP Extension installed");
+  await initializeMCPSystem();
+});
+
+// Initialize on extension startup (service worker restart)
+chrome.runtime.onStartup.addListener(async () => {
+  console.log("Omnibox MCP Extension starting up");
+  await initializeMCPSystem();
 });
 
 /**
@@ -77,8 +99,18 @@ async function connectToSavedServers() {
 /**
  * Handle MCP tool execution
  */
-async function handleToolExecution(parsed, originalText = null) {
+async function handleToolExecution(
+  parsed,
+  originalText = null,
+  pendingResultId = null
+) {
   try {
+    // Ensure system is initialized
+    if (!mcpRegistry || !playgroundManager) {
+      console.log("System not initialized, initializing now...");
+      await initializeMCPSystem();
+    }
+
     // Find the tool in the registry
     const toolInfo = mcpRegistry.findTool(parsed.name, parsed.serverHint);
 
@@ -137,33 +169,53 @@ async function handleToolExecution(parsed, originalText = null) {
       }
     }
 
-    // Send result to playground
-    await playgroundManager.addResult({
-      type: "tool",
-      command: originalText || parsed.name,
-      parsedCommand: parsed.name,
-      mimeType: mimeType,
-      content: resultContent,
-      params: parsed.params,
-      toolInput: toolInput,
-      toolOutput: result,
-      toolResponseMetadata: result._meta || null,
-    });
+    // Update pending result or add new result
+    if (pendingResultId) {
+      await playgroundManager.updateResult(pendingResultId, {
+        status: "complete",
+        mimeType: mimeType,
+        content: resultContent,
+        params: parsed.params,
+        toolInput: toolInput,
+        toolOutput: result,
+        toolResponseMetadata: result._meta || null,
+      });
+    } else {
+      await playgroundManager.addResult({
+        type: "tool",
+        command: originalText || parsed.name,
+        parsedCommand: parsed.name,
+        mimeType: mimeType,
+        content: resultContent,
+        params: parsed.params,
+        toolInput: toolInput,
+        toolOutput: result,
+        toolResponseMetadata: result._meta || null,
+      });
+    }
 
     console.log("Tool result:", result);
     return result;
   } catch (error) {
     console.error("Tool execution failed:", error);
 
-    // Send error to playground
-    await playgroundManager.addResult({
-      type: "tool",
-      command: originalText || parsed.name,
-      parsedCommand: parsed.name,
-      mimeType: "application/json",
-      content: { error: error.message },
-      params: parsed.params,
-    });
+    // Update pending result or add error result
+    if (pendingResultId) {
+      await playgroundManager.updateResult(pendingResultId, {
+        status: "error",
+        mimeType: "application/json",
+        content: { error: error.message },
+      });
+    } else {
+      await playgroundManager.addResult({
+        type: "tool",
+        command: originalText || parsed.name,
+        parsedCommand: parsed.name,
+        mimeType: "application/json",
+        content: { error: error.message },
+        params: parsed.params,
+      });
+    }
 
     throw error;
   }
@@ -172,8 +224,18 @@ async function handleToolExecution(parsed, originalText = null) {
 /**
  * Handle MCP resource access
  */
-async function handleResourceAccess(parsed, originalText = null) {
+async function handleResourceAccess(
+  parsed,
+  originalText = null,
+  pendingResultId = null
+) {
   try {
+    // Ensure system is initialized
+    if (!mcpRegistry || !playgroundManager) {
+      console.log("System not initialized, initializing now...");
+      await initializeMCPSystem();
+    }
+
     // Find the resource in the registry
     let resourceInfo = mcpRegistry.findResource(parsed.uri);
 
@@ -198,30 +260,47 @@ async function handleResourceAccess(parsed, originalText = null) {
 
     const content = result.contents[0];
 
-    // Send result to playground
-    await playgroundManager.addResult({
-      type: "resource",
-      command: originalText || parsed.uri,
-      parsedCommand: parsed.uri,
-      mimeType: content.mimeType || "text/plain",
-      content: content.text || content.blob || "",
-      uri: parsed.uri,
-    });
+    // Update pending result or add new result
+    if (pendingResultId) {
+      await playgroundManager.updateResult(pendingResultId, {
+        status: "complete",
+        mimeType: content.mimeType || "text/plain",
+        content: content.text || content.blob || "",
+        uri: parsed.uri,
+      });
+    } else {
+      await playgroundManager.addResult({
+        type: "resource",
+        command: originalText || parsed.uri,
+        parsedCommand: parsed.uri,
+        mimeType: content.mimeType || "text/plain",
+        content: content.text || content.blob || "",
+        uri: parsed.uri,
+      });
+    }
 
     console.log("Resource rendered successfully");
     return result;
   } catch (error) {
     console.error("Resource access failed:", error);
 
-    // Send error to playground
-    await playgroundManager.addResult({
-      type: "resource",
-      command: originalText || parsed.uri,
-      parsedCommand: parsed.uri,
-      mimeType: "application/json",
-      content: { error: error.message },
-      uri: parsed.uri,
-    });
+    // Update pending result or add error result
+    if (pendingResultId) {
+      await playgroundManager.updateResult(pendingResultId, {
+        status: "error",
+        mimeType: "application/json",
+        content: { error: error.message },
+      });
+    } else {
+      await playgroundManager.addResult({
+        type: "resource",
+        command: originalText || parsed.uri,
+        parsedCommand: parsed.uri,
+        mimeType: "application/json",
+        content: { error: error.message },
+        uri: parsed.uri,
+      });
+    }
 
     throw error;
   }
@@ -230,8 +309,18 @@ async function handleResourceAccess(parsed, originalText = null) {
 /**
  * Handle MCP prompt invocation
  */
-async function handlePromptInvocation(parsed, originalText = null) {
+async function handlePromptInvocation(
+  parsed,
+  originalText = null,
+  pendingResultId = null
+) {
   try {
+    // Ensure system is initialized
+    if (!mcpRegistry || !playgroundManager) {
+      console.log("System not initialized, initializing now...");
+      await initializeMCPSystem();
+    }
+
     // Find the prompt in the registry
     const promptInfo = mcpRegistry.findPrompt(parsed.name, parsed.serverHint);
 
@@ -248,30 +337,47 @@ async function handlePromptInvocation(parsed, originalText = null) {
       parsed.params
     );
 
-    // Send result to playground
-    await playgroundManager.addResult({
-      type: "prompt",
-      command: originalText || parsed.name,
-      parsedCommand: parsed.name,
-      mimeType: "application/json",
-      content: result,
-      params: parsed.params,
-    });
+    // Update pending result or add new result
+    if (pendingResultId) {
+      await playgroundManager.updateResult(pendingResultId, {
+        status: "complete",
+        mimeType: "application/json",
+        content: result,
+        params: parsed.params,
+      });
+    } else {
+      await playgroundManager.addResult({
+        type: "prompt",
+        command: originalText || parsed.name,
+        parsedCommand: parsed.name,
+        mimeType: "application/json",
+        content: result,
+        params: parsed.params,
+      });
+    }
 
     console.log("Prompt result:", result);
     return result;
   } catch (error) {
     console.error("Prompt invocation failed:", error);
 
-    // Send error to playground
-    await playgroundManager.addResult({
-      type: "prompt",
-      command: originalText || parsed.name,
-      parsedCommand: parsed.name,
-      mimeType: "application/json",
-      content: { error: error.message },
-      params: parsed.params,
-    });
+    // Update pending result or add error result
+    if (pendingResultId) {
+      await playgroundManager.updateResult(pendingResultId, {
+        status: "error",
+        mimeType: "application/json",
+        content: { error: error.message },
+      });
+    } else {
+      await playgroundManager.addResult({
+        type: "prompt",
+        command: originalText || parsed.name,
+        parsedCommand: parsed.name,
+        mimeType: "application/json",
+        content: { error: error.message },
+        params: parsed.params,
+      });
+    }
 
     throw error;
   }
@@ -282,6 +388,12 @@ async function handlePromptInvocation(parsed, originalText = null) {
  */
 async function handleServerManagement(parsed) {
   try {
+    // Ensure system is initialized
+    if (!mcpRegistry || !mcpClientManager) {
+      console.log("System not initialized, initializing now...");
+      await initializeMCPSystem();
+    }
+
     if (parsed.action === "register") {
       // Register a new server
       const { url, name, description } = parsed.params;
@@ -387,6 +499,30 @@ chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
     return;
   }
 
+  // Add pending result immediately for better UX (before parsing which can take time)
+  let pendingResultId = null;
+  try {
+    // Ensure playground manager is initialized
+    if (!playgroundManager) {
+      await initializeMCPSystem();
+    }
+
+    // Create pending result with just the raw text
+    pendingResultId = await playgroundManager.addPendingResult({
+      type: "unknown", // Will be updated after parsing
+      command: text,
+      parsedCommand: text,
+      mimeType: "application/json",
+      content: { message: "Processing..." },
+      params: {},
+    });
+
+    console.log("Created pending result:", pendingResultId);
+  } catch (pendingError) {
+    console.error("Failed to create pending result:", pendingError);
+    // Continue anyway - command will still execute
+  }
+
   // If we don't have a parsed command, try to parse it now
   if (!parsedCommand || parsedCommand.error) {
     // Re-parse the current input
@@ -394,19 +530,45 @@ chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
       parsedCommand = await parseCommand(text);
     } catch (error) {
       console.error("Failed to parse command:", error);
+
+      // Update pending result with error if it was created
+      if (pendingResultId && playgroundManager) {
+        try {
+          await playgroundManager.updateResult(pendingResultId, {
+            status: "error",
+            content: { error: "Failed to parse command" },
+          });
+        } catch (updateError) {
+          console.error("Failed to update pending result:", updateError);
+        }
+      }
       return;
     }
   }
 
   if (parsedCommand && !parsedCommand.error) {
+    // Update pending result with parsed info if we created one
+    if (pendingResultId && playgroundManager) {
+      try {
+        await playgroundManager.updateResult(pendingResultId, {
+          type: parsedCommand.type,
+          parsedCommand: parsedCommand.name || parsedCommand.uri || text,
+          params: parsedCommand.params || {},
+        });
+      } catch (updateError) {
+        console.error("Failed to update pending result:", updateError);
+        // Continue anyway - command will still execute
+      }
+    }
+
     try {
       // Route based on command type
       if (parsedCommand.type === "tool") {
-        await handleToolExecution(parsedCommand, text);
+        await handleToolExecution(parsedCommand, text, pendingResultId);
       } else if (parsedCommand.type === "resource") {
-        await handleResourceAccess(parsedCommand, text);
+        await handleResourceAccess(parsedCommand, text, pendingResultId);
       } else if (parsedCommand.type === "prompt") {
-        await handlePromptInvocation(parsedCommand, text);
+        await handlePromptInvocation(parsedCommand, text, pendingResultId);
       } else if (parsedCommand.type === "manage") {
         await handleServerManagement(parsedCommand);
       } else {

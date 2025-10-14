@@ -184,10 +184,61 @@ body {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   overflow: hidden;
   transition: box-shadow 0.2s;
+  position: relative;
 }
 
 .result-card:hover {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+/* Pending State */
+.result-card.pending {
+  border: 2px solid #4285f4;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.result-card.pending .result-header {
+  background: #f0f7ff;
+}
+
+.result-card.pending::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #4285f4, #34a853, #fbbc04, #ea4335);
+  background-size: 200% 100%;
+  animation: loading-bar 1.5s linear infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 2px 8px rgba(66, 133, 244, 0.2);
+  }
+  50% {
+    box-shadow: 0 4px 16px rgba(66, 133, 244, 0.4);
+  }
+}
+
+@keyframes loading-bar {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 200% 0%;
+  }
+}
+
+/* Error State */
+.result-card.error {
+  border-left: 4px solid #ff3b30;
+}
+
+.result-card.error .result-header {
+  background: #fff5f5;
 }
 
 .result-header {

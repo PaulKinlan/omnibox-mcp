@@ -75,6 +75,9 @@ function setupEventListeners() {
     } else if (message.type === "addResult") {
       handleNewResult(message.result);
       sendResponse({ success: true });
+    } else if (message.type === "updateResult") {
+      handleUpdateResult(message.resultId, message.updates);
+      sendResponse({ success: true });
     }
     return true;
   });
@@ -149,6 +152,33 @@ async function handleNewResult(result) {
 }
 
 /**
+ * Handle result update from background script
+ */
+async function handleUpdateResult(resultId, updates) {
+  console.log("Result update received:", resultId, updates);
+
+  // Find and update the result in allResults
+  const resultIndex = allResults.findIndex((r) => r.id === resultId);
+  if (resultIndex !== -1) {
+    // Update the result
+    allResults[resultIndex] = {
+      ...allResults[resultIndex],
+      ...updates,
+      id: resultId, // Ensure ID doesn't change
+    };
+
+    // Note: No need to save to storage here - the result is already updated
+    // by PlaygroundManager before sending this message. We just update the UI.
+
+    // Apply filters and re-render
+    applyFilters();
+    renderResults();
+  } else {
+    console.warn("Result not found for update:", resultId);
+  }
+}
+
+/**
  * Apply current filters to results
  */
 function applyFilters() {
@@ -217,6 +247,14 @@ function renderResults() {
 function createResultCard(result) {
   const card = document.createElement("div");
   card.className = "result-card";
+
+  // Add status classes
+  if (result.status === "pending") {
+    card.classList.add("pending");
+  } else if (result.status === "error") {
+    card.classList.add("error");
+  }
+
   card.dataset.resultId = result.id;
 
   // Create header

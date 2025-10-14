@@ -101,6 +101,31 @@ export async function addResult(result) {
 }
 
 /**
+ * Update an existing result
+ * @param {string} resultId - ID of result to update
+ * @param {Object} updates - Properties to update
+ * @returns {Promise<void>}
+ */
+export async function updateResult(resultId, updates) {
+  const results = await loadResults();
+  const resultIndex = results.findIndex((r) => r.id === resultId);
+
+  if (resultIndex !== -1) {
+    // Update the result
+    results[resultIndex] = {
+      ...results[resultIndex],
+      ...updates,
+      id: resultId, // Ensure ID doesn't change
+    };
+
+    await saveResults(results);
+    console.log(`Updated result ${resultId}`);
+  } else {
+    console.warn(`Result ${resultId} not found for update`);
+  }
+}
+
+/**
  * Delete a result by ID
  * @param {string} resultId - ID of result to delete
  * @returns {Promise<void>}

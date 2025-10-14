@@ -255,10 +255,14 @@ export class MCPRegistry {
       for (const tool of tools) {
         text += `### ${tool.name} (from ${tool.serverId})\n`;
 
-        text += `{ "tool": "${tool.name}", "description": "${
-          tool.description
-        }", "inputSchema": ${JSON.stringify(tool.inputSchema, null, 2)}}\n\n`;
-        text += "\n";
+        const obj = {
+          name: tool.name,
+          tool: tool.name,
+          description: tool.description,
+          inputSchema: tool.inputSchema,
+        };
+
+        text += JSON.stringify(obj, null, 2) + "\n";
       }
     }
 
