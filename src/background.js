@@ -70,6 +70,24 @@ chrome.runtime.onStartup.addListener(async () => {
 });
 
 /**
+ * Get capabilities for a specific server
+ */
+function getCapabilitiesForServer(serverId) {
+  if (!mcpRegistry) {
+    return { tools: [], resources: [], prompts: [] };
+  }
+
+  const allCapabilities = mcpRegistry.getAllCapabilities();
+
+  // Filter capabilities by serverId
+  return {
+    tools: allCapabilities.tools.filter((t) => t.serverId === serverId),
+    resources: allCapabilities.resources.filter((r) => r.serverId === serverId),
+    prompts: allCapabilities.prompts.filter((p) => p.serverId === serverId),
+  };
+}
+
+/**
  * Load servers from storage and connect to them
  */
 async function connectToSavedServers() {
@@ -647,6 +665,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           await mcpClientManager.disconnect(message.serverId);
           sendResponse({ success: true });
+        } catch (error) {
+          sendResponse({ success: false, error: error.message });
+        }
+      } else if (message.type === "getServerCapabilities") {
+        // Get capabilities for a specific server or all servers
+        try {
+          if (!mcpRegistry) {
+            sendResponse({ success: false, error: "Registry not initialized" });
+            return;
+          }
+
+          if (message.serverId) {
+            // Get capabilities for specific server
+            const capabilities = getCapabilitiesForServer(message.serverId);
+            sendResponse({ success: true, capabilities });
+          } else {
+            // Get all capabilities
+            const allCapabilities = mcpRegistry.getAllCapabilities();
+            sendResponse({ success: true, capabilities: allCapabilities });
+          }
         } catch (error) {
           sendResponse({ success: false, error: error.message });
         }

@@ -112,6 +112,11 @@ function createServerCard(server) {
         <span class="status-indicator ${statusClass}">${statusText}</span>
       </div>
     </div>
+    <div class="capabilities-section" data-server-id="${server.id}">
+      <div class="capabilities-summary">
+        <span class="loading-text">Loading capabilities...</span>
+      </div>
+    </div>
     <div class="server-actions">
       <button class="btn btn-secondary btn-edit" data-server-id="${server.id}">
         Edit
@@ -136,6 +141,11 @@ function createServerCard(server) {
   deleteBtn.addEventListener("click", () =>
     removeServer(server.id, server.name)
   );
+
+  // Load capabilities if server is connected
+  if (server.connected) {
+    loadServerCapabilities(server.id);
+  }
 
   return card;
 }
@@ -588,4 +598,224 @@ function getHeaderCountText(headers) {
   }
 
   return `${count} custom header${count === 1 ? "" : "s"} configured`;
+}
+
+/**
+ * Load and display capabilities for a server
+ */
+async function loadServerCapabilities(serverId) {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "getServerCapabilities",
+      serverId,
+    });
+
+    if (response && response.success) {
+      displayServerCapabilities(serverId, response.capabilities);
+    } else {
+      displayCapabilitiesError(
+        serverId,
+        response?.error || "Failed to load capabilities"
+      );
+    }
+  } catch (error) {
+    console.error("Error loading capabilities:", error);
+    displayCapabilitiesError(serverId, error.message);
+  }
+}
+
+/**
+ * Display capabilities for a server
+ */
+function displayServerCapabilities(serverId, capabilities) {
+  const section = document.querySelector(
+    `.capabilities-section[data-server-id="${serverId}"]`
+  );
+  if (!section) return;
+
+  const { tools = [], resources = [], prompts = [] } = capabilities;
+  const totalCount = tools.length + resources.length + prompts.length;
+
+  if (totalCount === 0) {
+    section.innerHTML =
+      '<div class="capabilities-summary"><span style="color: #999; font-size: 12px;">No capabilities discovered</span></div>';
+    return;
+  }
+
+  // Build summary text
+  const parts = [];
+  if (tools.length > 0)
+    parts.push(`${tools.length} tool${tools.length === 1 ? "" : "s"}`);
+  if (resources.length > 0)
+    parts.push(
+      `${resources.length} resource${resources.length === 1 ? "" : "s"}`
+    );
+  if (prompts.length > 0)
+    parts.push(`${prompts.length} prompt${prompts.length === 1 ? "" : "s"}`);
+  const summaryText = parts.join(" | ");
+
+  section.innerHTML = `
+    <div class="capabilities-summary" data-expanded="false">
+      <button class="btn-expand" aria-label="Expand capabilities">
+        <span class="expand-icon">▶</span>
+        <span class="capabilities-count">${summaryText}</span>
+      </button>
+    </div>
+    <div class="capabilities-details" style="display: none;">
+      ${tools.length > 0 ? renderTools(tools) : ""}
+      ${resources.length > 0 ? renderResources(resources) : ""}
+      ${prompts.length > 0 ? renderPrompts(prompts) : ""}
+    </div>
+  `;
+
+  // Add toggle event listener
+  const summaryBtn = section.querySelector(".btn-expand");
+  const detailsDiv = section.querySelector(".capabilities-details");
+  summaryBtn.addEventListener("click", () => {
+    const isExpanded =
+      section.querySelector(".capabilities-summary").dataset.expanded ===
+      "true";
+    section.querySelector(".capabilities-summary").dataset.expanded =
+      (!isExpanded).toString();
+    detailsDiv.style.display = isExpanded ? "none" : "block";
+    section.querySelector(".expand-icon").textContent = isExpanded ? "▶" : "▼";
+  });
+}
+
+/**
+ * Display error loading capabilities
+ */
+function displayCapabilitiesError(serverId, errorMessage) {
+  const section = document.querySelector(
+    `.capabilities-section[data-server-id="${serverId}"]`
+  );
+  if (!section) return;
+
+  section.innerHTML = `<div class="capabilities-summary"><span style="color: #999; font-size: 12px;">Error: ${escapeHtml(
+    errorMessage
+  )}</span></div>`;
+}
+
+/**
+ * Render tools section
+ */
+function renderTools(tools) {
+  let html = '<div class="capability-group"><h4>Tools</h4>';
+
+  tools.forEach((tool) => {
+    const schemaJson = JSON.stringify(tool.inputSchema, null, 2);
+    html += `
+      <div class="capability-item">
+        <div class="capability-header">
+          <strong>${escapeHtml(tool.name)}</strong>
+        </div>
+        ${
+          tool.description
+            ? `<p class="capability-description">${escapeHtml(
+                tool.description
+              )}</p>`
+            : ""
+        }
+        <details class="capability-schema">
+          <summary>Input Schema</summary>
+          <pre>${escapeHtml(schemaJson)}</pre>
+        </details>
+      </div>
+    `;
+  });
+
+  html += "</div>";
+  return html;
+}
+
+/**
+ * Render resources section
+ */
+function renderResources(resources) {
+  let html = '<div class="capability-group"><h4>Resources</h4>';
+
+  resources.forEach((resource) => {
+    const isTemplate = resource.isTemplate;
+    const identifier = isTemplate ? resource.uriTemplate : resource.uri;
+
+    html += `
+      <div class="capability-item">
+        <div class="capability-header">
+          <strong>${escapeHtml(resource.name || identifier)}</strong>
+          ${isTemplate ? '<span class="badge">Template</span>' : ""}
+        </div>
+        <p class="capability-uri">${escapeHtml(identifier)}</p>
+        ${
+          resource.mimeType
+            ? `<p class="capability-meta">Type: ${escapeHtml(
+                resource.mimeType
+              )}</p>`
+            : ""
+        }
+        ${
+          resource.description
+            ? `<p class="capability-description">${escapeHtml(
+                resource.description
+              )}</p>`
+            : ""
+        }
+      </div>
+    `;
+  });
+
+  html += "</div>";
+  return html;
+}
+
+/**
+ * Render prompts section
+ */
+function renderPrompts(prompts) {
+  let html = '<div class="capability-group"><h4>Prompts</h4>';
+
+  prompts.forEach((prompt) => {
+    html += `
+      <div class="capability-item">
+        <div class="capability-header">
+          <strong>${escapeHtml(prompt.name)}</strong>
+        </div>
+        ${
+          prompt.description
+            ? `<p class="capability-description">${escapeHtml(
+                prompt.description
+              )}</p>`
+            : ""
+        }
+        ${
+          prompt.arguments && prompt.arguments.length > 0
+            ? renderPromptArguments(prompt.arguments)
+            : ""
+        }
+      </div>
+    `;
+  });
+
+  html += "</div>";
+  return html;
+}
+
+/**
+ * Render prompt arguments
+ */
+function renderPromptArguments(args) {
+  let html = '<div class="prompt-arguments"><strong>Arguments:</strong><ul>';
+
+  args.forEach((arg) => {
+    const required = arg.required
+      ? ' <span class="required-badge">required</span>'
+      : "";
+    html += `<li><code>${escapeHtml(arg.name)}</code>${required}`;
+    if (arg.description) {
+      html += `: ${escapeHtml(arg.description)}`;
+    }
+    html += "</li>";
+  });
+
+  html += "</ul></div>";
+  return html;
 }
