@@ -266,26 +266,26 @@ export class MCPRegistry {
       }
     }
 
-    // Format resources
-    if (resources.length > 0) {
-      text += "## Available MCP Resources\n\n";
-      for (const resource of resources) {
-        if (resource.isTemplate) {
-          text += `### Template: ${resource.name} (from ${resource.serverId})\n`;
-          text += `URI Template: \`${resource.uriTemplate}\`\n`;
-        } else {
-          text += `### ${resource.name} (from ${resource.serverId})\n`;
-          text += `URI: \`${resource.uri}\`\n`;
-        }
-        if (resource.mimeType) {
-          text += `MIME Type: ${resource.mimeType}\n`;
-        }
-        if (resource.description) {
-          text += `${resource.description}\n`;
-        }
-        text += "\n";
-      }
-    }
+    // // Format resources
+    // if (resources.length > 0) {
+    //   text += "## Available MCP Resources\n\n";
+    //   for (const resource of resources) {
+    //     if (resource.isTemplate) {
+    //       text += `### Template: ${resource.name} (from ${resource.serverId})\n`;
+    //       text += `URI Template: \`${resource.uriTemplate}\`\n`;
+    //     } else {
+    //       text += `### ${resource.name} (from ${resource.serverId})\n`;
+    //       text += `URI: \`${resource.uri}\`\n`;
+    //     }
+    //     if (resource.mimeType) {
+    //       text += `MIME Type: ${resource.mimeType}\n`;
+    //     }
+    //     if (resource.description) {
+    //       text += `${resource.description}\n`;
+    //     }
+    //     text += "\n";
+    //   }
+    // }
 
     // Format prompts
     if (prompts.length > 0) {

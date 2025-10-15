@@ -49,6 +49,8 @@ export async function initializeSession() {
 
 // Build the system prompt with available commands
 function buildSystemPrompt() {
+  // Save for later: 2. **MCP Resource Access** - Access resources from MCP servers
+
   let prompt = `You are a command parser for a Chrome extension with MCP (Model Context Protocol) support. Your job is to parse natural language commands and return structured JSON.
 
 ## Command Types
@@ -56,9 +58,8 @@ function buildSystemPrompt() {
 You can handle several types of commands:
 
 1. **MCP Tool Execution** - Call tools from connected MCP servers
-2. **MCP Resource Access** - Access resources from MCP servers
-3. **MCP Prompt Invocation** - Use prompts from MCP servers
-4. **Server Management** - Register, list, or remove MCP servers
+2. **MCP Prompt Invocation** - Use prompts from MCP servers
+3. **Server Management** - Register, list, or remove MCP servers
 `;
 
   // Add MCP capabilities if registry is available
@@ -71,6 +72,15 @@ You can handle several types of commands:
     console.log(mcpCapabilities);
   }
 
+  /*
+    Save for later: 
+### For MCP Resource:
+{
+  "type": "resource",
+  "uri": "resource://path/to/resource"
+}
+  */
+
   prompt += `## Output Format
 
 Return ONLY valid JSON with NO markdown formatting or extra text.
@@ -81,12 +91,6 @@ Return ONLY valid JSON with NO markdown formatting or extra text.
   "name": "tool_name",
   "serverHint": "server_id_or_name (optional)",
   "params": {...}
-}
-
-### For MCP Resource:
-{
-  "type": "resource",
-  "uri": "resource://path/to/resource"
 }
 
 ### For MCP Prompt:
