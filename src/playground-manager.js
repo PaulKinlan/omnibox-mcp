@@ -86,27 +86,29 @@ export class PlaygroundManager {
       const { addResult: saveResult } = await import("./playground-storage.js");
       await saveResult(pendingResult);
 
-      // Open or focus playground
-      const tabId = await this.openOrFocusPlayground();
+      // TODO FIXME - tmp workaround to prevent navigation with omnibox
 
-      // Wait for tab to be ready
-      await this.waitForTabReady(tabId);
+      // // Open or focus playground
+      // const tabId = await this.openOrFocusPlayground();
 
-      // Send result to playground to update live UI
-      // If this fails, it's fine - the tab will load results from storage
-      try {
-        await chrome.tabs.sendMessage(tabId, {
-          type: "addResult",
-          result: pendingResult,
-        });
-        console.log(
-          "Pending result sent to playground:",
-          pendingResult.command
-        );
-      } catch (messageError) {
-        // Silent - this is expected if tab isn't ready yet
-        // Results are already saved to storage and will load when tab is ready
-      }
+      // // Wait for tab to be ready
+      // await this.waitForTabReady(tabId);
+
+      // // Send result to playground to update live UI
+      // // If this fails, it's fine - the tab will load results from storage
+      // try {
+      //   await chrome.tabs.sendMessage(tabId, {
+      //     type: "addResult",
+      //     result: pendingResult,
+      //   });
+      //   console.log(
+      //     "Pending result sent to playground:",
+      //     pendingResult.command
+      //   );
+      // } catch (messageError) {
+      //   // Silent - this is expected if tab isn't ready yet
+      //   // Results are already saved to storage and will load when tab is ready
+      // }
 
       return pendingResult.id;
     } catch (error) {
@@ -167,24 +169,26 @@ export class PlaygroundManager {
       const { addResult: saveResult } = await import("./playground-storage.js");
       await saveResult(result);
 
-      // Open or focus playground
-      const tabId = await this.openOrFocusPlayground();
+      // TODO FIXME - tmp workaround to prevent navigation with omnibox
+      
+      // // Open or focus playground
+      // const tabId = await this.openOrFocusPlayground();
 
-      // Wait for tab to be ready
-      await this.waitForTabReady(tabId);
+      // // Wait for tab to be ready
+      // await this.waitForTabReady(tabId);
 
-      // Send result to playground to update live UI
-      // If this fails, it's fine - the tab will load results from storage
-      try {
-        await chrome.tabs.sendMessage(tabId, {
-          type: "addResult",
-          result: result,
-        });
-        console.log("Result sent to playground:", result.command);
-      } catch (messageError) {
-        // Silent - this is expected if tab isn't ready yet
-        // Results are already saved to storage and will load when tab is ready
-      }
+      // // Send result to playground to update live UI
+      // // If this fails, it's fine - the tab will load results from storage
+      // try {
+      //   await chrome.tabs.sendMessage(tabId, {
+      //     type: "addResult",
+      //     result: result,
+      //   });
+      //   console.log("Result sent to playground:", result.command);
+      // } catch (messageError) {
+      //   // Silent - this is expected if tab isn't ready yet
+      //   // Results are already saved to storage and will load when tab is ready
+      // }
     } catch (error) {
       console.error("Error adding result to playground:", error);
       throw error;

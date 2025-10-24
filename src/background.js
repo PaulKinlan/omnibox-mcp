@@ -213,6 +213,26 @@ async function handleToolExecution(
     }
 
     console.log("Tool result:", result);
+
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      try {
+        if (tabs.length > 0) {
+          const response = chrome.tabs.sendMessage(tabs[0].id, {
+            action: "MCP_WEBSITE_EVENT",
+            data: {
+              message: resultContent
+            }
+          });
+          
+          console.log("Sending response to website.");
+          
+          return response;
+        }
+      } catch (error) {
+        console.error("Cannot communicate with content_script", error);
+      }
+    });
+
     return result;
   } catch (error) {
     console.error("Tool execution failed:", error);

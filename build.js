@@ -13,6 +13,7 @@ if (!existsSync("dist")) {
 const buildOptions = {
   entryPoints: [
     "src/background.js",
+    "src/content-access.js",
     "src/options/options.js",
     "src/renderer/resource-viewer.js",
     "src/playground/playground.js",

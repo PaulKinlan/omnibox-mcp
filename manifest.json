@@ -43,6 +43,12 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content-access.js"]
+    }
+  ],
   "minimum_chrome_version": "129",
   "trial_tokens": []
 }
