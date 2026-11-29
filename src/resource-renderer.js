@@ -17,6 +17,25 @@ export async function createResourceTab(uri) {
 }
 
 /**
+ * Render resource content into an HTML string based on its MIME type
+ * @param {Object} content - Resource content from MCP server
+ * @returns {string} Rendered HTML string
+ */
+export function renderResourceHtml(content) {
+  const mimeType = content.mimeType || "text/plain";
+
+  if (mimeType.includes("html")) {
+    return handleHTMLResource(content);
+  } else if (mimeType.includes("json")) {
+    return handleJSONResource(content);
+  } else if (mimeType.includes("markdown")) {
+    return handleMarkdownResource(content.text || content.blob || "");
+  } else {
+    return handleTextResource(content.text || content.blob || "", mimeType);
+  }
+}
+
+/**
  * Render a resource in a tab
  * @param {Object} content - Resource content from MCP server
  * @param {number} tabId - Tab ID to render in
@@ -26,22 +45,7 @@ export async function renderResource(content, tabId) {
   try {
     // Determine MIME type
     const mimeType = content.mimeType || "text/plain";
-
-    // Prepare rendered content based on MIME type
-    let renderedHtml;
-
-    if (mimeType.includes("html")) {
-      renderedHtml = handleHTMLResource(content);
-    } else if (mimeType.includes("json")) {
-      renderedHtml = handleJSONResource(content);
-    } else if (mimeType.includes("markdown")) {
-      renderedHtml = handleMarkdownResource(content.text || content.blob || "");
-    } else {
-      renderedHtml = handleTextResource(
-        content.text || content.blob || "",
-        mimeType
-      );
-    }
+    const renderedHtml = renderResourceHtml(content);
 
     // Send the rendered content to the tab
     await chrome.tabs.sendMessage(tabId, {
@@ -143,10 +147,10 @@ function handleMarkdownResource(markdown) {
   html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
 
-  // Links
+  // Links (only allow http/https URLs to prevent javascript: XSS)
   html = html.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
-    '<a href="$2" target="_blank">$1</a>'
+    /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
   );
 
   // Code blocks
@@ -252,12 +256,16 @@ export function applyCSPPolicy(html, csp) {
 }
 
 /**
- * Escape HTML to prevent XSS
+ * Escape HTML special characters to prevent XSS and broken attribute quoting
+ * Works in both DOM and Service Worker environments
  * @param {string} text - Text to escape
  * @returns {string} Escaped HTML
  */
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+export function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }

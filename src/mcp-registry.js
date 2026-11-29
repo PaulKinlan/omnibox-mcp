@@ -112,10 +112,10 @@ export class MCPRegistry {
     }
 
     // Search through all tools
-    for (const [key, value] of this.tools.entries()) {
+    for (const value of this.tools.values()) {
       if (value.tool.name === name) {
         // If server hint provided, check if it matches
-        if (serverHint && !key.startsWith(serverHint)) {
+        if (serverHint && !value.serverId.startsWith(serverHint)) {
           continue;
         }
         return value;
@@ -140,12 +140,18 @@ export class MCPRegistry {
    * @returns {{serverId: string, template: Object}|null}
    */
   matchResourceTemplate(uri) {
-    for (const [key, value] of this.resourceTemplates.entries()) {
+    for (const value of this.resourceTemplates.values()) {
       const { template } = value;
 
-      // Convert URI template to regex pattern
-      // Replace {param} with regex capture group
-      const pattern = template.uriTemplate.replace(/\{([^}]+)\}/g, "([^/]+)");
+      // Convert URI template to regex pattern while escaping literal regex metacharacters
+      const pattern = template.uriTemplate
+        .split(/(\{[^}]+\})/)
+        .map((segment) =>
+          segment.startsWith("{") && segment.endsWith("}")
+            ? "([^/]+)"
+            : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        )
+        .join("");
       const regex = new RegExp(`^${pattern}$`);
 
       if (regex.test(uri)) {
@@ -172,10 +178,10 @@ export class MCPRegistry {
     }
 
     // Search through all prompts
-    for (const [key, value] of this.prompts.entries()) {
+    for (const value of this.prompts.values()) {
       if (value.prompt.name === name) {
         // If server hint provided, check if it matches
-        if (serverHint && !key.startsWith(serverHint)) {
+        if (serverHint && !value.serverId.startsWith(serverHint)) {
           continue;
         }
         return value;

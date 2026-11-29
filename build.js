@@ -36,12 +36,8 @@ function copyStaticFiles() {
   const staticFiles = ["manifest.json"];
 
   staticFiles.forEach((file) => {
-    try {
-      copyFileSync(file, join("dist", file));
-      console.log(`Copied ${file} to dist/`);
-    } catch (err) {
-      console.error(`Error copying ${file}:`, err);
-    }
+    copyFileSync(file, join("dist", file));
+    console.log(`Copied ${file} to dist/`);
   });
 
   // Copy icon if it exists
