@@ -42,19 +42,20 @@ export async function saveResults(results) {
     const dataToSave = { [STORAGE_KEY]: trimmedResults };
     const estimatedSize = estimateSize(dataToSave);
 
+    let savedResults = trimmedResults;
     if (estimatedSize > SYNC_QUOTA * 0.9) {
       // Approaching quota, remove oldest results
       console.warn("Approaching storage quota, trimming results");
-      const reducedResults = trimmedResults.slice(
+      savedResults = trimmedResults.slice(
         0,
         Math.floor(MAX_RESULTS / 2)
       );
-      await chrome.storage.sync.set({ [STORAGE_KEY]: reducedResults });
+      await chrome.storage.sync.set({ [STORAGE_KEY]: savedResults });
     } else {
       await chrome.storage.sync.set(dataToSave);
     }
 
-    console.log(`Saved ${trimmedResults.length} results to storage`);
+    console.log(`Saved ${savedResults.length} results to storage`);
   } catch (error) {
     console.error("Error saving results to storage:", error);
 

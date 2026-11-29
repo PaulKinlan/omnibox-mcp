@@ -196,7 +196,7 @@ async function handleToolExecution(
         params: parsed.params,
         toolInput: toolInput,
         toolOutput: result,
-        toolResponseMetadata: result._meta || null,
+        toolResponseMetadata: result?._meta || null,
       });
     } else {
       await playgroundManager.addResult({
@@ -208,7 +208,7 @@ async function handleToolExecution(
         params: parsed.params,
         toolInput: toolInput,
         toolOutput: result,
-        toolResponseMetadata: result._meta || null,
+        toolResponseMetadata: result?._meta || null,
       });
     }
 
@@ -275,6 +275,10 @@ async function handleResourceAccess(
       resourceInfo.serverId,
       parsed.uri
     );
+
+    if (!result?.contents?.length) {
+      throw new Error(`Resource "${parsed.uri}" returned no content`);
+    }
 
     const content = result.contents[0];
 
@@ -507,15 +511,14 @@ async function handleServerManagement(parsed) {
   }
 }
 
-// Track the current input for suggestions
-let parsedCommand = null;
-
 // Handle when user accepts a suggestion (presses Enter)
 chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
   // If text is "error", do nothing
   if (text === "error") {
     return;
   }
+
+  let parsedCommand = null;
 
   // Add pending result immediately for better UX (before parsing which can take time)
   let pendingResultId = null;
@@ -603,9 +606,6 @@ chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
       });
     }
   }
-
-  // Reset parsed command for next use
-  parsedCommand = null;
 });
 
 // Set default suggestion text

@@ -45,14 +45,15 @@ export class JSONUIGenerator {
 
     if (typeof data === "object") {
       const properties = {};
-      for (let key in data) {
+      const keys = Object.keys(data);
+      for (const key of keys) {
         properties[key] = this.detectSchema(data[key]);
       }
 
       return {
         type: "object",
         properties: properties,
-        keys: Object.keys(data),
+        keys: keys,
       };
     }
 
@@ -294,14 +295,14 @@ export class JSONUIGenerator {
   }
 
   /**
-   * Check if string is a URL
+   * Check if string is an HTTP(S) URL
    * @param {string} str - String to check
    * @returns {boolean}
    */
   isUrl(str) {
     try {
-      new URL(str);
-      return true;
+      const parsed = new URL(str);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
     } catch {
       return false;
     }
@@ -319,13 +320,16 @@ export class JSONUIGenerator {
   }
 
   /**
-   * Escape HTML
+   * Escape HTML special characters for safe interpolation in text and attributes
    * @param {string} text - Text to escape
    * @returns {string} Escaped HTML
    */
   escapeHtml(text) {
-    const div = document.createElement("div");
-    div.textContent = String(text);
-    return div.innerHTML;
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 }

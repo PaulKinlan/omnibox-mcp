@@ -48,7 +48,7 @@ export async function initializeSession() {
 }
 
 // Build the system prompt with available commands
-function buildSystemPrompt() {
+export function buildSystemPrompt() {
   // Save for later: 2. **MCP Resource Access** - Access resources from MCP servers
 
   let prompt = `You are a command parser for a Chrome extension with MCP (Model Context Protocol) support. Your job is to parse natural language commands and return structured JSON.
@@ -141,6 +141,70 @@ Output: {"type": "manage", "action": "remove", "params": {"name": "my-server"}}
   return prompt;
 }
 
+/**
+ * Parse and validate an LLM response string into a structured command object
+ * @param {string} response - Raw response text from the LLM
+ * @returns {Object} Parsed command or error object
+ */
+export function parseLLMResponse(response) {
+  let parsed;
+  try {
+    // Remove potential markdown code blocks if present
+    const cleaned = String(response)
+      .trim()
+      .replace(/^```(?:json)?\s*\n?/i, "")
+      .replace(/\n?```\s*$/i, "");
+    parsed = JSON.parse(cleaned);
+  } catch (parseError) {
+    console.error("Failed to parse LLM response as JSON:", parseError);
+    return {
+      error: "Failed to parse command. Please try rephrasing.",
+    };
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      error: "Failed to parse command. Expected a JSON object.",
+    };
+  }
+
+  // Check if the LLM returned an error
+  if (parsed.error) {
+    return parsed;
+  }
+
+  // Validate based on command type
+  if (parsed.type === "tool") {
+    if (!parsed.name) {
+      return { error: "Tool command missing 'name' field" };
+    }
+    parsed.params = parsed.params || {};
+  } else if (parsed.type === "resource") {
+    if (!parsed.uri) {
+      return { error: "Resource command missing 'uri' field" };
+    }
+  } else if (parsed.type === "prompt") {
+    if (!parsed.name) {
+      return { error: "Prompt command missing 'name' field" };
+    }
+    parsed.params = parsed.params || {};
+  } else if (parsed.type === "manage") {
+    if (!parsed.action) {
+      return { error: "Manage command missing 'action' field" };
+    }
+    parsed.params = parsed.params || {};
+  } else {
+    // Assume legacy command
+    if (!parsed.provider || !parsed.command) {
+      return {
+        error: "Legacy command missing 'provider' or 'command' field",
+      };
+    }
+  }
+
+  return parsed;
+}
+
 // Parse user input with the LLM
 export async function parseCommand(userInput) {
   try {
@@ -154,54 +218,7 @@ export async function parseCommand(userInput) {
 
     console.log("LLM Response:", response);
 
-    // Parse the JSON response
-    let parsed;
-    try {
-      // Remove potential markdown code blocks if present
-      const cleaned = response.trim().replace(/```json\n?|\n?```/g, "");
-      parsed = JSON.parse(cleaned);
-    } catch (parseError) {
-      console.error("Failed to parse LLM response as JSON:", parseError);
-      return {
-        error: "Failed to parse command. Please try rephrasing.",
-      };
-    }
-
-    // Check if the LLM returned an error
-    if (parsed.error) {
-      return parsed;
-    }
-
-    // Validate based on command type
-    if (parsed.type === "tool") {
-      if (!parsed.name) {
-        return { error: "Tool command missing 'name' field" };
-      }
-      parsed.params = parsed.params || {};
-    } else if (parsed.type === "resource") {
-      if (!parsed.uri) {
-        return { error: "Resource command missing 'uri' field" };
-      }
-    } else if (parsed.type === "prompt") {
-      if (!parsed.name) {
-        return { error: "Prompt command missing 'name' field" };
-      }
-      parsed.params = parsed.params || {};
-    } else if (parsed.type === "manage") {
-      if (!parsed.action) {
-        return { error: "Manage command missing 'action' field" };
-      }
-      parsed.params = parsed.params || {};
-    } else {
-      // Assume legacy command
-      if (!parsed.provider || !parsed.command) {
-        return {
-          error: "Legacy command missing 'provider' or 'command' field",
-        };
-      }
-    }
-
-    return parsed;
+    return parseLLMResponse(response);
   } catch (error) {
     console.error("Error parsing command:", error);
     return {

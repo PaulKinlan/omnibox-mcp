@@ -9,6 +9,7 @@ import {
   generateServerId,
   isDuplicate,
 } from "../mcp-storage.js";
+import { parseHeaderLine, getHeaderCountText } from "../header-utils.js";
 
 // Track current editing state
 let currentEditingServerId = null;
@@ -63,7 +64,9 @@ async function loadServerList() {
   } catch (error) {
     console.error("Error loading servers:", error);
     const container = document.getElementById("servers-container");
-    container.innerHTML = `<p class="error">Error loading servers: ${error.message}</p>`;
+    container.innerHTML = `<p class="error">Error loading servers: ${escapeHtml(
+      error.message
+    )}</p>`;
   }
 }
 
@@ -525,25 +528,11 @@ function addHeaderRow(key = "", value = "") {
  */
 function handleHeaderPaste(event, keyInput, valueInput) {
   const pastedText = event.clipboardData.getData("text");
-
-  // Try to match various header formats:
-  // "Authorization": "Bearer token"
-  // 'Authorization': 'Bearer token'
-  // Authorization: Bearer token
-  const patterns = [
-    /"([^"]+)"\s*:\s*"([^"]*)"/, // "key": "value"
-    /'([^']+)'\s*:\s*'([^']*)'/, // 'key': 'value'
-    /([^:]+):\s*(.+)/, // key: value
-  ];
-
-  for (const pattern of patterns) {
-    const match = pastedText.match(pattern);
-    if (match) {
-      event.preventDefault();
-      keyInput.value = match[1].trim();
-      valueInput.value = match[2].trim();
-      return;
-    }
+  const parsed = parseHeaderLine(pastedText);
+  if (parsed) {
+    event.preventDefault();
+    keyInput.value = parsed.key;
+    valueInput.value = parsed.value;
   }
 }
 
@@ -582,22 +571,6 @@ function populateHeaders(headers) {
       addHeaderRow(key, value);
     });
   }
-}
-
-/**
- * Get header count display text
- */
-function getHeaderCountText(headers) {
-  if (!headers || typeof headers !== "object") {
-    return "";
-  }
-
-  const count = Object.keys(headers).length;
-  if (count === 0) {
-    return "";
-  }
-
-  return `${count} custom header${count === 1 ? "" : "s"} configured`;
 }
 
 /**
