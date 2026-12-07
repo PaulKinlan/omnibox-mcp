@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   },
   "keywords": [
     "chrome-extension",
